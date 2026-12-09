@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Block Coach</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <h1><a href="/" id="home">Block Coach</a></h1>
+  <p class="sub">Upload a screenshot for the best next move, or a screen recording for a review.</p>
+</header>
+
+<main>
+  <section id="upload" class="card">
+    <label class="drop" for="file">
+      <input id="file" type="file" accept="image/*,video/*">
+      <span class="drop-title">Choose a screenshot or recording</span>
+      <span class="hint">On iPhone, tap <b>Options</b> in the picker and choose <b>Actual Size</b> so the video isn't compressed.
+        Recordings are filtered on your phone first: only small crops of the score, board and tray are sent, never the frames where you drag a piece.</span>
+    </label>
+    <label class="small muted opt"><input id="full-video" type="checkbox"> Send the whole video instead</label>
+    <div id="progress" class="progress" hidden>
+      <div class="bar"><div id="bar-fill"></div></div>
+      <p id="progress-msg">Uploading…</p>
+    </div>
+    <p id="error" class="error" hidden></p>
+  </section>
+
+  <section id="result" hidden></section>
+
+  <section id="recent" class="card" hidden>
+    <h2>Recent</h2>
+    <ul id="recent-list"></ul>
+  </section>
+</main>
+
+<!-- Appropriate Legal Notices (AGPL-3.0 section 7(b), see NOTICE): keep the attribution and source link. -->
+<footer class="credit small muted">
+  Block Coach by <a href="https://github.com/Rubenisme">Rubenisme</a> ·
+  <a href="https://github.com/Rubenisme/block-coach">Source code</a> (AGPL-3.0)
+</footer>
+
+<template id="tpl-stepper">
+  <div class="stepper">
+    <div class="board-wrap"></div>
+    <p class="caption"></p>
+    <div class="controls">
+      <button class="prev" type="button">‹ Back</button>
+      <span class="count"></span>
+      <button class="next" type="button">Next ›</button>
+    </div>
+  </div>
+</template>
+
+<script src="/static/filter.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

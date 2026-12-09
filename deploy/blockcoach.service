@@ -1,0 +1,53 @@
+# Block Coach behind Caddy + Authelia. Installed by deploy/deploy.sh.
+# Kept small and low-priority so other work on the server always wins.
+[Unit]
+Description=Block Coach (block puzzle screenshot advice and recording review)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/opt/blockcoach/venv/bin/uvicorn blockcoach.web.app:app --host 127.0.0.1 --port 8090 --no-access-log
+Restart=on-failure
+RestartSec=5
+
+# App settings
+Environment=BLOCKCOACH_VAR=/var/lib/blockcoach
+Environment=BLOCKCOACH_WORKERS=2
+Environment=BLOCKCOACH_POOL_IDLE=120
+Environment=BLOCKCOACH_KEEP_DAYS=14
+Environment=OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+
+# Resources: yield to everything else
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryHigh=700M
+MemoryMax=1G
+MemorySwapMax=512M
+TasksMax=64
+
+# Sandbox: own throwaway user, private data dir, read-only system, no home
+DynamicUser=yes
+StateDirectory=blockcoach
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

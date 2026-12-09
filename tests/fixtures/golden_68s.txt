@@ -1,0 +1,20 @@
+# block-solver.mp4, position before the move at about 68.8 s.
+# The player put the corner (slot 3) at row 4, col 3 (1-based); the T then had no room.
+# Better: T (slot 2) at row 4, col 3, then the corner at row 5, col 7, clearing row 5 and column 7.
+.#.#.###
+##.#.###
+...#.###
+##..###.
+##..##..
+........
+..##.##.
+###..##.
+# tray
+-
+--
+#.
+##
+#.
+--
+##
+#.

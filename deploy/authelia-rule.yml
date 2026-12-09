@@ -1,0 +1,3 @@
+# Add under access_control.rules in Authelia's configuration.yml
+    - domain: 'blockcoach.domain.com'
+      policy: 'one_factor'

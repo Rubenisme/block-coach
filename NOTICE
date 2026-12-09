@@ -1,0 +1,28 @@
+Block Coach
+Copyright (C) 2026 Rubenisme (https://github.com/Rubenisme)
+Source: https://github.com/Rubenisme/block-coach
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. See LICENSE for the full text.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+Additional terms (AGPL-3.0, section 7(b))
+
+The web interface shows the notice "Block Coach by Rubenisme" with a link to
+https://github.com/Rubenisme and a link to the source code (the page footer in
+src/blockcoach/web/static/index.html). These are Appropriate Legal Notices.
+Any copy or modified version that you convey, or that you let people use over
+a network, must keep that author attribution and its link visible on every
+page where the original shows it. The source link must point to the source of
+the version actually running, as section 13 requires.
+
+Not covered by this license
+
+The screenshots and the sample game in data/raw/ show artwork of the
+third-party game the coach is made for. They are included only to test the
+recognition and are not licensed for any other use.

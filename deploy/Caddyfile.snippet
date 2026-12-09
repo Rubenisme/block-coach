@@ -1,0 +1,16 @@
+# Add to your Caddyfile
+blockcoach.domain.com {
+    encode zstd gzip
+
+    request_body {
+        max_size 300MB
+    }
+
+    handle {
+        forward_auth 127.0.0.1:9091 {
+            uri /api/authz/forward-auth
+            copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+        }
+        reverse_proxy 127.0.0.1:8090
+    }
+}

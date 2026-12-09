@@ -1,0 +1,18 @@
+# block-solver2.jpeg (score 1605), also the first frame of block-solver.mp4.
+........
+........
+...#####
+........
+........
+........
+####..##
+###...#.
+# tray
+###
+.#.
+--
+#
+#
+--
+##
+##

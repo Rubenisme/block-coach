@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+var/
+*.egg-info/
+data/raw/*.mp4
+data/raw/*.mov
