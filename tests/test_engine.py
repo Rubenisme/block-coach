@@ -175,3 +175,42 @@ def test_identical_pieces_share_first_moves():
         good = res.by_first[(slot, (0, 2))]
         assert good.placed_count == 2
         assert [s.slot for s in good.steps] == [slot, 2 - slot]
+
+
+def _count_playouts(monkeypatch, dies=lambda board, seed: False):
+    """Replace the simulation by a stub; returns the list of (board, seed) it was asked for."""
+    from blockcoach.engine import rollout
+    asked = []
+
+    def play_out(board, dealer, seed, horizon):
+        asked.append((board, seed))
+        return (horizon - 1 if dies(board, seed) else horizon), seed
+
+    monkeypatch.setattr(rollout, "play_out", play_out)
+    return asked
+
+
+def test_estimates_stop_early_when_every_board_survives(monkeypatch):
+    from blockcoach.engine.rollout import estimate_boards
+    asked = _count_playouts(monkeypatch)
+    ests = estimate_boards([1, 2], samples=48, workers=1, quick=8)
+    assert len(asked) == 16
+    assert [(e.samples, e.survive) for e in ests] == [(8, 1.0), (8, 1.0)]
+
+
+def test_one_failed_future_runs_all_samples(monkeypatch):
+    from blockcoach.engine.rollout import estimate_boards
+    asked = _count_playouts(monkeypatch, dies=lambda board, seed: (board, seed) == (2, 7))
+    ests = estimate_boards([1, 2], samples=48, workers=1, quick=8)
+    assert sorted(asked) == [(b, s) for b in (1, 2) for s in range(48)]   # none twice
+    assert [e.samples for e in ests] == [48, 48]
+    assert ests == estimate_boards([1, 2], samples=48, workers=1)
+
+
+def test_quick_estimates_match_full_ones_on_a_crowded_board():
+    from blockcoach.engine.rollout import estimate_boards
+    crowded = sum(1 << i for i in range(64) if i % 2 == 0 or i % 8 == 1)
+    full = estimate_boards([crowded, 0], samples=12)
+    assert full[0].survive < 1
+    assert estimate_boards([crowded, 0], samples=12, quick=4) == full
+    assert estimate_boards([crowded, 0], samples=12, workers=1) == full

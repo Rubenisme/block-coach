@@ -120,20 +120,38 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 
 def estimate_boards(boards: list[int], dealer: Dealer | None = None, samples: int = 64,
-                    horizon: int = DEFAULT_HORIZON, seed: int = 0, workers: int | None = None) -> list[Estimate]:
-    """Survival estimates for several end-of-tray boards, with shared seeds."""
+                    horizon: int = DEFAULT_HORIZON, seed: int = 0, workers: int | None = None,
+                    quick: int = 0) -> list[Estimate]:
+    """Survival estimates for several end-of-tray boards, with shared seeds.
+
+    quick: stop after this many samples if every board survived all of them.
+    Otherwise the rest are run too, giving the same estimates as without it.
+    """
     dealer = dealer or Dealer()
     seeds = [seed * 100003 + k for k in range(samples)]
-    workers = workers or min(len(seeds), WORKERS)
-    chunks = [seeds[i::workers] for i in range(workers)]
-    if workers == 1:
-        parts = [_worker((boards, dealer, chunks[0], horizon))]
-    else:
+    workers = workers or WORKERS
+
+    def run(seeds: list[int]) -> list[list[tuple[int, int]]]:
+        """Results per board. Boards are split over the workers too, so few seeds still use them all."""
+        if workers == 1:
+            return _worker((boards, dealer, seeds, horizon))
+        n = min(len(seeds), workers)
+        jobs = [(bi, seeds[i::n]) for bi in range(len(boards)) for i in range(n)]
+        results: list[list[tuple[int, int]]] = [[] for _ in boards]
         with _pool() as pool:
-            parts = list(pool.map(_worker, [(boards, dealer, c, horizon) for c in chunks if c]))
+            parts = pool.map(_worker, [([boards[bi]], dealer, c, horizon) for bi, c in jobs])
+            for (bi, _), part in zip(jobs, parts):
+                results[bi] += part[0]
+        return results
+
+    if 0 < quick < samples:
+        results = run(seeds[:quick])
+        if any(t < horizon for res in results for t, _ in res):
+            results = [a + b for a, b in zip(results, run(seeds[quick:]))]
+    else:
+        results = run(seeds)
     out = []
-    for bi in range(len(boards)):
-        res = [r for part in parts for r in part[bi]]
+    for res in results:
         n = len(res)
         k = sum(1 for t, _ in res if t == horizon)
         lo, hi = wilson(k, n)

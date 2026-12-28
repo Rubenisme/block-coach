@@ -7,6 +7,8 @@ from ..engine.rollout import DEFAULT_HORIZON, estimate_boards
 from ..engine.search import search_tray
 
 TOP_CANDIDATES = 4
+# If every candidate survives this many simulated futures, the rest are skipped.
+QUICK_SAMPLES = 8
 
 
 def advise(board: int, tray: list[Piece | None], dealer: Dealer | None = None,
@@ -50,7 +52,7 @@ def advise(board: int, tray: list[Piece | None], dealer: Dealer | None = None,
         if len(cands) == TOP_CANDIDATES:
             break
     ests = estimate_boards([ln.final_board for ln in cands], dealer, samples=samples,
-                           horizon=horizon, seed=seed)
+                           horizon=horizon, seed=seed, quick=QUICK_SAMPLES)
     ranked = sorted(zip(cands, ests), key=lambda ce: (-ce[1].mean_trays, -ce[0].value))
     best_line, best_est = ranked[0]
     out.update(
