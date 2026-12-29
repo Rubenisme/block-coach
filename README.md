@@ -32,7 +32,7 @@ Uploads and review results go to `var/`, which git ignores.
 
 The `deploy/` folder runs it on a small server behind Caddy:
 
-- `blockcoach.service`: a systemd service on the server's own Python 3.12 (venv in `/opt/blockcoach`, data in `/var/lib/blockcoach`). It listens on `127.0.0.1:8090` only, runs as a throwaway sandboxed user, and stays out of the way: at most 2 simulations at once, low CPU and IO priority, and memory capped at 1 GB. Uploaded files are deleted after 14 days; review results stay.
+- `blockcoach.service`: a systemd service on the server's own Python 3.12 (venv in `/opt/blockcoach`, data in `/var/lib/blockcoach`). It listens on `127.0.0.1:8090` only, runs as a throwaway sandboxed user, and stays out of the way: at most 2 simulations at once, low CPU and IO priority, and memory capped at 1 GB. Uploaded files are deleted once they are over 1 day old, at the next start or analysis; review results stay.
 - `Caddyfile.snippet` and `authelia-rule.yml`: the site block (Authelia forward-auth, 300 MB uploads) and the access rule.
 - `deploy.sh <ssh-host>`: packs the committed HEAD, copies it over SSH, installs it and restarts the service. The deployment machine compiles the Rust engine from HEAD. Use the same Linux architecture and a compatible libc as the server. The server needs neither GitHub access nor Rust.
 

@@ -13,7 +13,7 @@ RestartSec=5
 # App settings
 Environment=BLOCKCOACH_VAR=/var/lib/blockcoach
 Environment=BLOCKCOACH_WORKERS=2
-Environment=BLOCKCOACH_KEEP_DAYS=14
+Environment=BLOCKCOACH_KEEP_DAYS=1
 Environment=OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 
 # Resources: yield to everything else
