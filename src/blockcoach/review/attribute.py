@@ -23,7 +23,7 @@ import numpy as np
 from ..engine.board import Piece, apply_move, board_to_grid, legal_anchors
 from ..engine.dealer import Dealer
 from ..engine.heuristic import _fit_spec, evaluate_one, features, fit_anchors
-from ..engine.pieces import HARD_SHAPES
+from ..engine.pieces import FAMILIES, HARD_SHAPES
 from ..engine.rollout import DEFAULT_HORIZON, rollout_matrix
 from ..engine.search import POINTS_WEIGHT, Line, Step, search_tray
 from .reconstruct import Game
@@ -59,7 +59,7 @@ def trays(game: Game) -> list[Tray]:
     return out
 
 
-def _played_line(game: Game, move_ids: list[int]) -> Line:
+def _played_line(game: Game, move_ids: list[int], wood: bool) -> Line:
     steps = []
     board = game.positions[move_ids[0]].board
     total = 0
@@ -70,7 +70,7 @@ def _played_line(game: Game, move_ids: list[int]) -> Line:
                           r.cleared_rows, r.cleared_cols, r.points))
         total += r.points
         board = r.board
-    return Line(steps, board, len(steps), evaluate_one(board), total)
+    return Line(steps, board, len(steps), evaluate_one(board, new_wood_block=wood), total)
 
 
 def _placements_summary(board_before: int, board_after: int, pieces: list[tuple[int, Piece]]) -> list[dict]:
@@ -85,7 +85,7 @@ def _moves_to_end(game: Game, i: int) -> int | None:
     return sum(1 for m in game.moves[i:] if m is not None)
 
 
-def _strategic_candidate(game: Game, tr: Tray):
+def _strategic_candidate(game: Game, tr: Tray, wood: bool):
     """The move in a completed tray that gave up the most board value.
 
     At each move, compare the best end of the tray still reachable after the
@@ -103,7 +103,7 @@ def _strategic_candidate(game: Game, tr: Tray):
         tray = list(pos.tray)
         if m.slot < 0 or tray[m.slot] is None:
             return None, None
-        res = search_tray(pos.board, tray)
+        res = search_tray(pos.board, tray, new_wood_block=wood)
         actual = res.by_first.get((m.slot, m.anchor))
         if not res.complete_possible or actual is None or actual.placed_count < res.n_pieces:
             return None, None
@@ -128,10 +128,10 @@ _SQUARE3 = Piece.from_ascii("###\n###\n###")
 _EXPLAIN_SHAPES = [_SQUARE3] + [p for p in HARD_SHAPES if p != _SQUARE3]
 
 
-def _room(board: int) -> dict:
+def _room(board: int, shapes: list[Piece]) -> dict:
     """Exact facts about a board a player can check: places for big shapes, holes."""
     e = np.array([~board & ((1 << 64) - 1)], dtype=np.uint64)
-    out = {p: int(np.bitwise_count(fit_anchors(e, _fit_spec(p)))[0]) for p in _EXPLAIN_SHAPES}
+    out = {p: int(np.bitwise_count(fit_anchors(e, _fit_spec(p)))[0]) for p in shapes}
     out["isolated"] = int(features(np.array([board], dtype=np.uint64))["isolated"][0])
     return out
 
@@ -140,22 +140,24 @@ def _places(n: int) -> str:
     return "no places" if n == 0 else f"{n} place{'s' if n != 1 else ''}"
 
 
-def explain_boards(better: int, played: int) -> str | None:
+def explain_boards(better: int, played: int, *, new_wood_block: bool = False) -> str | None:
     """One concrete difference between two end boards, biggest first, or None.
 
     Counts are exact, so this holds however good the simulator's odds are.
     """
-    a, b = _room(better), _room(played)
+    # Only mention shapes the game can deal.
+    shapes = FAMILIES["V5"] if new_wood_block else _EXPLAIN_SHAPES
+    a, b = _room(better, shapes), _room(played, shapes)
     names = lambda ps: " or a ".join(dict.fromkeys(_name(p.to_ascii().split("\n")) for p in ps))
-    # shapes that no longer fit at all matter most; _EXPLAIN_SHAPES is in order of importance
-    gone = [p for p in _EXPLAIN_SHAPES if a[p] > 0 and b[p] == 0]
+    # shapes that no longer fit at all matter most; the list is in order of importance
+    gone = [p for p in shapes if a[p] > 0 and b[p] == 0]
     if gone:
         first = [p for p in gone if _name(p.to_ascii().split("\n")) != _name(gone[0].to_ascii().split("\n"))]
         shown = [gone[0]] + first[:1]
         return (f"The suggested line leaves room for a {names(shown)} "
                 f"({_places(a[gone[0]])} for the {_name(gone[0].to_ascii().split(chr(10)))}); "
                 f"after your move {'neither fits' if len(shown) > 1 else 'it no longer fits'} anywhere.")
-    fewer = [p for p in _EXPLAIN_SHAPES if a[p] > b[p]]
+    fewer = [p for p in shapes if a[p] > b[p]]
     if fewer:
         p = max(fewer, key=lambda q: a[q] - b[q])
         return (f"The suggested line leaves {_places(a[p])} for a {names([p])}; "
@@ -170,7 +172,7 @@ def explain_boards(better: int, played: int) -> str | None:
 FOLLOWUPS = 8   # strongest distinct tray endings simulated on each side of a strategic finding
 
 
-def _simulate_followups(game: Game, i: int, dealer, samples: int, horizon: int, seed: int):
+def _simulate_followups(game: Game, i: int, dealer: Dealer | None, samples: int, horizon: int, seed: int):
     """Best line before move ``i`` vs best line after it, both chosen by simulation.
 
     Picking only the heuristic's favourite follow-up would overstate the
@@ -179,19 +181,24 @@ def _simulate_followups(game: Game, i: int, dealer, samples: int, horizon: int, 
     line through the played move is also a line from the position, so the
     'before' side always includes the 'after' side.
     """
+    dealer = dealer or Dealer()
+    wood = dealer.new_wood_block
     m, pos = game.moves[i], game.positions[i]
     tray = list(pos.tray)
-    before = search_tray(pos.board, tray, group_first=False, keep_ends=FOLLOWUPS).top_ends
+    before = search_tray(pos.board, tray, group_first=False, keep_ends=FOLLOWUPS,
+                         new_wood_block=wood).top_ends
     r = apply_move(pos.board, m.piece, m.anchor)
     first = Step(m.slot, m.piece, m.anchor, pos.board, r.board, r.placed,
                  r.cleared_rows, r.cleared_cols, r.points)
     rest = [p if k != m.slot else None for k, p in enumerate(tray)]
     if any(rest):
-        tails = search_tray(r.board, rest, group_first=False, keep_ends=FOLLOWUPS).top_ends
+        tails = search_tray(r.board, rest, group_first=False, keep_ends=FOLLOWUPS,
+                            new_wood_block=wood).top_ends
     else:
         tails = [Line([], r.board, 0, 0.0, 0)]
     after = [Line([first] + t.steps, t.final_board, 1 + t.placed_count,
-                  evaluate_one(t.final_board) + POINTS_WEIGHT * (r.points + t.points), r.points + t.points)
+                  evaluate_one(t.final_board, new_wood_block=wood) + POINTS_WEIGHT * (r.points + t.points),
+                  r.points + t.points)
              for t in tails]
     lines = before + after
     # Choose each side's best line on one set of futures, then measure the gap
@@ -232,6 +239,8 @@ def _impossible_last_tray(game: Game, tray_list: list[Tray]) -> dict | None:
 
 def find_mistakes(game: Game, dealer: Dealer | None = None, samples: int = 96,
                   horizon: int = DEFAULT_HORIZON, seed: int = 0, progress=None) -> dict:
+    dealer = dealer or Dealer()
+    wood = dealer.new_wood_block
     findings = []
     notes = []
     tray_list = trays(game)
@@ -244,7 +253,7 @@ def find_mistakes(game: Game, dealer: Dealer | None = None, samples: int = 96,
             tray = list(pos.tray)
             if m.slot < 0 or tray[m.slot] is None:
                 continue  # piece not known to be in the tray at this point
-            res = search_tray(pos.board, tray)
+            res = search_tray(pos.board, tray, new_wood_block=wood)
             actual = res.by_first.get((m.slot, m.anchor))
             n = res.n_pieces
             if not res.complete_possible:
@@ -285,7 +294,7 @@ def find_mistakes(game: Game, dealer: Dealer | None = None, samples: int = 96,
                     "t": round(m.t, 3),
                     "board": board_to_grid(pos.board),
                     "tray": [p.to_ascii().split("\n") if p else None for p in tray],
-                    "played": _played_line(game, tr.moves[k:]).to_json(),
+                    "played": _played_line(game, tr.moves[k:], wood).to_json(),
                     "played_recorded": True,
                     "better": better.to_json(),
                     "equivalent_alternatives": len({(ln.steps[0].piece, ln.steps[0].anchor) for ln in alts}),
@@ -298,7 +307,7 @@ def find_mistakes(game: Game, dealer: Dealer | None = None, samples: int = 96,
                 proven_here = True
                 break
         if not proven_here and tr.complete:
-            cand, note = _strategic_candidate(game, tr)
+            cand, note = _strategic_candidate(game, tr, wood)
             if note:
                 notes.append(note)
             if cand:
@@ -334,7 +343,8 @@ def find_mistakes(game: Game, dealer: Dealer | None = None, samples: int = 96,
                            f"trays on average (±{2 * cmp['se']:.2f}). Survived all {horizon}: "
                            f"{cmp['survive_a']:.0%} suggested vs {cmp['survive_b']:.0%} after your move."),
                 "comparison": cmp,
-                "why": explain_boards(best.final_board, played.final_board),
+                "why": explain_boards(best.final_board, played.final_board,
+                                      new_wood_block=wood),
                 "tray_inferred": not pos.tray_seen,
                 "moves_to_game_over": _moves_to_end(game, i),
                 "severity": 10.0 * cmp["mean_trays_diff"],

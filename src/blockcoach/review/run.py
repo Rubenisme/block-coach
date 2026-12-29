@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from ..engine.board import Piece, board_from_grid, board_to_grid
+from ..engine.dealer import Dealer
 from ..vision.pack import observe_pack, read_pack
 from ..vision.video import observe_image, observe_video, video_info
 from .advice import advise
@@ -14,6 +15,8 @@ from .attribute import find_mistakes
 from .reconstruct import reconstruct
 
 IMAGE_MAX_WIDTH = 900
+# The website models this game's pieces, for advice and reviews alike.
+DEALER = Dealer(new_wood_block=True)
 
 Progress = Callable[[float, str], None]
 
@@ -43,7 +46,7 @@ def analyze_image(path: str, progress: Progress = _noop) -> dict:
                           "then ask for advice.")
         return out
     progress(0.3, "Searching the tray")
-    out["advice"] = advise(obs.board, obs.tray)
+    out["advice"] = advise(obs.board, obs.tray, DEALER)
     return out
 
 
@@ -71,7 +74,7 @@ def _review(info: dict, geom, frames, progress: Progress) -> dict:
     progress(0.65, "Reconstructing moves")
     game = reconstruct(frames, info.get("duration"))
     progress(0.7, "Looking for mistakes")
-    review = find_mistakes(game, progress=lambda f: progress(0.7 + 0.22 * f, "Simulating alternatives"))
+    review = find_mistakes(game, DEALER, progress=lambda f: progress(0.7 + 0.22 * f, "Simulating alternatives"))
     out = {
         "kind": "video",
         "info": info,
@@ -84,7 +87,7 @@ def _review(info: dict, geom, frames, progress: Progress) -> dict:
     if game.ending == "playable" and game.positions:
         last = game.positions[-1]
         progress(0.93, "Advice for the final position")
-        out["final_advice"] = advise(last.board, last.tray)
+        out["final_advice"] = advise(last.board, last.tray, DEALER)
     elif game.ending == "unreadable" and game.positions:
         # The player may have kept moving after this board, so it is only a
         # starting point: the UI shows its time and asks for confirmation.
@@ -105,7 +108,7 @@ def advise_json(board_grid, tray_rows) -> dict:
             tray.append(Piece.from_ascii("\n".join(rows)))
     while len(tray) < 3:
         tray.append(None)
-    return advise(board, tray[:3])
+    return advise(board, tray[:3], DEALER)
 
 
 __all__ = ["analyze_image", "analyze_video", "analyze_pack", "advise_json", "board_to_grid"]

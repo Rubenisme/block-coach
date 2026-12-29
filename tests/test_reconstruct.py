@@ -1,3 +1,5 @@
+from unittest.mock import ANY
+
 import pytest
 
 from blockcoach.engine.board import apply_move
@@ -236,3 +238,32 @@ def test_link_fills_in_cells_hidden_by_a_dragged_piece():
     lk = _link(_pos(0, [dom, dot, None]), b, [dom, dot])
     assert [(slot, anchor) for slot, _, anchor in lk] == [(0, (2, 2))]
     assert lk.end == after
+
+
+def test_website_uses_new_wood_block_rules(game, monkeypatch):
+    from blockcoach.engine.board import board_to_grid
+    from blockcoach.review import attribute, run
+    from blockcoach.review.advice import advise
+
+    # Every search in a review, and advice for a position, must follow the same rules.
+    seen, search = [], attribute.search_tray
+    monkeypatch.setattr(attribute, "search_tray", lambda *a, **k: (
+        seen.append(k.get("new_wood_block")), search(*a, **k))[1])
+    review = attribute.find_mistakes(game, run.DEALER, samples=16)
+    assert seen and all(seen)
+    assert [f["label"] for f in review["findings"] if f["kind"] == "proven"] == ["Proven missed sequence"]
+
+    pos = game.positions[0]
+    rows = [p.to_ascii().split("\n") if p else None for p in pos.tray]
+    assert run.advise_json(board_to_grid(pos.board), rows) == {
+        **advise(pos.board, pos.tray, run.DEALER), "search": ANY}
+
+
+def test_new_wood_block_explanation_skips_shapes_it_never_deals():
+    from blockcoach.review.attribute import explain_boards
+    # A 3x3 hole fits the square and big corners; without its middle, only the corners fit.
+    hole = sum(1 << (8 * r + c) for r in range(3) for c in range(3))
+    full = (1 << 64) - 1
+    better, played = full ^ hole, full ^ hole | 1 << 9
+    assert "3×3 square" in explain_boards(better, played)
+    assert explain_boards(better, played, new_wood_block=True) is None

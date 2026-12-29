@@ -77,8 +77,9 @@ The sample game is `data/raw/block-solver.bcpack` (2.7 MB): the still crops the 
 
 ## NewWoodBlock rules
 
-`Dealer(new_wood_block=True)`, passed to `advise`, selects a model of that game.
-The web app and `Dealer()` keep the generic rules.
+The web app uses a model of that game for advice and recording reviews
+(`DEALER` in `review/run.py`). In code, pass `Dealer(new_wood_block=True)` to
+`advise` or `find_mistakes`; without it they use the generic rules.
 
 The model samples three distinct families uniformly from ten, then picks one of
 each family's observed orientations uniformly (26 shapes in total). These are
