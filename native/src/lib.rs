@@ -124,9 +124,9 @@ fn clear_lines(b: u64) -> (u64, usize) {
     )
 }
 
-/// A set of boards that is emptied by starting a new round.
+/// Boards and the points they were first reached with. Emptied by starting a new round.
 struct Seen {
-    slots: Vec<(u64, u32)>,
+    slots: Vec<(u64, u32, i32)>,
     round: u32,
     len: usize,
 }
@@ -134,7 +134,7 @@ struct Seen {
 impl Seen {
     fn new() -> Seen {
         Seen {
-            slots: vec![(0, 0); 1 << 12],
+            slots: vec![(0, 0, 0); 1 << 12],
             round: 0,
             len: 0,
         }
@@ -144,35 +144,50 @@ impl Seen {
         self.len = 0;
         self.round = self.round.wrapping_add(1);
         if self.round == 0 {
-            self.slots.fill((0, 0));
+            self.slots.fill((0, 0, 0));
             self.round = 1;
         }
     }
 
-    /// True if the board was not there yet.
-    fn insert(&mut self, board: u64) -> bool {
-        if self.len * 2 > self.slots.len() {
-            let bigger = vec![(0, 0); self.slots.len() * 4];
-            let old = std::mem::replace(&mut self.slots, bigger);
-            self.len = 0;
-            for (b, round) in old {
-                if round == self.round {
-                    self.insert(b);
-                }
-            }
-        }
+    /// The slot holding this board, or the empty one where it belongs.
+    #[inline]
+    fn find(&self, board: u64) -> usize {
         let last = self.slots.len() - 1;
         let mut i =
             ((board ^ board >> 31).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) as usize & last;
-        while self.slots[i].1 == self.round {
-            if self.slots[i].0 == board {
-                return false;
-            }
+        while self.slots[i].1 == self.round && self.slots[i].0 != board {
             i = (i + 1) & last;
         }
-        self.slots[i] = (board, self.round);
+        i
+    }
+
+    /// The points this board was first reached with.
+    #[inline]
+    fn get(&self, board: u64) -> Option<i32> {
+        let slot = self.slots[self.find(board)];
+        (slot.1 == self.round).then_some(slot.2)
+    }
+
+    /// Adds a new board. If it was there already, returns its points and keeps them.
+    #[inline]
+    fn insert(&mut self, board: u64, points: i32) -> Option<i32> {
+        if self.len * 2 > self.slots.len() {
+            let bigger = vec![(0, 0, 0); self.slots.len() * 4];
+            let old = std::mem::replace(&mut self.slots, bigger);
+            self.len = 0;
+            for (b, round, p) in old {
+                if round == self.round {
+                    self.insert(b, p);
+                }
+            }
+        }
+        let i = self.find(board);
+        if self.slots[i].1 == self.round {
+            return Some(self.slots[i].2);
+        }
+        self.slots[i] = (board, self.round, points);
         self.len += 1;
-        true
+        None
     }
 }
 
@@ -194,6 +209,21 @@ struct Player<'a> {
     states: Vec<State>,
     next: Vec<State>,
     seen: Seen,
+    pairs: [Seen; TRAY], // boards after two pieces, by the piece still to place
+    ends: Seen,          // boards after the whole tray, over all orders
+}
+
+impl<'a> Player<'a> {
+    fn new(rules: &'a Rules) -> Player<'a> {
+        Player {
+            rules,
+            states: vec![],
+            next: vec![],
+            seen: Seen::new(),
+            pairs: std::array::from_fn(|_| Seen::new()),
+            ends: Seen::new(),
+        }
+    }
 }
 
 impl Player<'_> {
@@ -215,6 +245,95 @@ impl Player<'_> {
 
     /// `search_tray(..., group_first=False)`: the pieces placed and the state after them.
     fn best_line(&mut self, board: u64, tray: [usize; TRAY]) -> (usize, State) {
+        self.best_line_once(board, tray)
+            .unwrap_or_else(|| self.best_line_by_order(board, tray))
+    }
+
+    /// `best_line_by_order` without repeating work that several orders share.
+    ///
+    /// Two pieces that clear nothing give the same board in either order, so the
+    /// third piece is tried on it once. Every end board is evaluated once. The first
+    /// occurrence is the one kept, so ties break as before.
+    ///
+    /// None if an end board was reached with different points (one line twice scores
+    /// less than two at once). The points kept then depend on the order searched.
+    fn best_line_once(&mut self, board: u64, tray: [usize; TRAY]) -> Option<(usize, State)> {
+        let rules = self.rules;
+        let start = State { board, points: 0 };
+        let mut best = None;
+        let mut pair_done = [false; TRAY];
+        self.ends.clear();
+        let orders = ORDERS.map(|o| o.map(|i| tray[i]));
+        for (n, order) in orders.iter().enumerate() {
+            if orders[..n].contains(order) {
+                continue; // the same shapes in the same order
+            }
+            self.states.clear();
+            self.states.push(start);
+            for (depth, &shape) in order[..TRAY - 1].iter().enumerate() {
+                let shape = &rules.shapes[shape];
+                self.next.clear();
+                self.seen.clear();
+                for i in 0..self.states.len() {
+                    let s = self.states[i];
+                    let mut stuck = true;
+                    for &mask in &shape.masks {
+                        if s.board & mask != 0 {
+                            continue;
+                        }
+                        stuck = false;
+                        let (board, lines) = clear_lines(s.board | mask);
+                        let points = s.points + shape.points + rules.scoring.line_points[lines];
+                        if self.seen.insert(board, points).is_none() {
+                            self.next.push(State { board, points });
+                        }
+                    }
+                    if stuck && depth > 0 {
+                        self.consider(&mut best, depth, s);
+                    }
+                }
+                std::mem::swap(&mut self.states, &mut self.next);
+            }
+
+            // At most two orders end with the same shape. The second only needs
+            // the boards the first did not reach.
+            let last = order[TRAY - 1];
+            let k = tray.iter().position(|&s| s == last)?;
+            if pair_done[k] {
+                let first = &self.pairs[k];
+                self.states.retain(|s| first.get(s.board) != Some(s.points));
+            } else {
+                pair_done[k] = true;
+                std::mem::swap(&mut self.pairs[k], &mut self.seen);
+            }
+
+            let shape = &rules.shapes[last];
+            for i in 0..self.states.len() {
+                let s = self.states[i];
+                let mut stuck = true;
+                for &mask in &shape.masks {
+                    if s.board & mask != 0 {
+                        continue;
+                    }
+                    stuck = false;
+                    let (board, lines) = clear_lines(s.board | mask);
+                    let points = s.points + shape.points + rules.scoring.line_points[lines];
+                    match self.ends.insert(board, points) {
+                        None => self.consider(&mut best, TRAY, State { board, points }),
+                        Some(p) if p != points => return None,
+                        Some(_) => {}
+                    }
+                }
+                if stuck {
+                    self.consider(&mut best, TRAY - 1, s);
+                }
+            }
+        }
+        Some(best.map_or((0, start), |b| (b.placed, b.state)))
+    }
+
+    /// Searches every order separately, exactly like `search_tray`.
+    fn best_line_by_order(&mut self, board: u64, tray: [usize; TRAY]) -> (usize, State) {
         let start = State { board, points: 0 };
         let mut best = None;
         let orders = ORDERS.map(|o| o.map(|i| tray[i]));
@@ -237,9 +356,9 @@ impl Player<'_> {
                         }
                         stuck = false;
                         let (board, lines) = clear_lines(s.board | mask);
-                        if self.seen.insert(board) {
-                            let points =
-                                s.points + shape.points + self.rules.scoring.line_points[lines];
+                        let points =
+                            s.points + shape.points + self.rules.scoring.line_points[lines];
+                        if self.seen.insert(board, points).is_none() {
                             self.next.push(State { board, points });
                         }
                     }
@@ -285,12 +404,7 @@ fn play_all(
     let per_game = trays.len() / n_games;
     let next = AtomicUsize::new(0);
     let work = || {
-        let mut player = Player {
-            rules,
-            states: vec![],
-            next: vec![],
-            seen: Seen::new(),
-        };
+        let mut player = Player::new(rules);
         let mut done = vec![];
         loop {
             let job = next.fetch_add(1, Ordering::Relaxed);
@@ -376,5 +490,72 @@ mod tests {
         assert_eq!(clear_lines(row | col | 1), (1, 2));
         assert_eq!(clear_lines(u64::MAX), (0, 16));
         assert_eq!(clear_lines(0xff0), (0xff0, 0));
+    }
+
+    #[test]
+    fn sharing_work_between_orders_changes_nothing() {
+        let mut line_points = [0; 17];
+        for (n, p) in line_points.iter_mut().enumerate().skip(1) {
+            *p = if n == 1 { 20 } else { 30 + 10 * n as i32 };
+        }
+        let scoring = Scoring {
+            line_points,
+            points_per_cell: 1,
+            points_weight: 0.05,
+            empty: 1.0,
+            isolated: -2.0,
+            transitions: -0.5,
+            hard_fit: 3.0,
+            room_weight: 0.4,
+            room_cap: 6,
+        };
+        let shape = |m| Shape::new(m, 1);
+        let rules = Rules {
+            scoring,
+            // 1, 1x2, 2x1, 1x5, 5x1, 2x2, 3x3, T, zigzag, corner
+            shapes: [
+                1,
+                3,
+                0x101,
+                0x1f,
+                0x1_0101_0101,
+                0x303,
+                0x7_0707,
+                0x207,
+                0x603,
+                0x7_0101,
+            ]
+            .map(shape)
+            .into(),
+            hard: [0x7_0101, 0x1f].map(shape).into(),
+            room: shape(0x7_0707),
+        };
+        let mut player = Player::new(&rules);
+        let mut x = 88_172_645_463_325_252u64;
+        let mut random = || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let (mut shared, mut fell_back) = (0, 0);
+        for i in 0..1500 {
+            // Crowded boards, and nearly full lines so that several clear.
+            let mut board = random() | random();
+            if i % 3 == 0 {
+                board = (random() & random()) | (0xffff << (8 * (i % 7))) & !(1 << (random() % 64));
+            }
+            let tray = [0; TRAY].map(|_| random() as usize % rules.shapes.len());
+            let (board, _) = clear_lines(board);
+            let (placed, end) = player.best_line_by_order(board, tray);
+            match player.best_line_once(board, tray) {
+                Some((p, e)) => {
+                    assert_eq!((p, e.board, e.points), (placed, end.board, end.points));
+                    shared += 1;
+                }
+                None => fell_back += 1,
+            }
+        }
+        assert!(shared > 1000 && fell_back > 0, "{shared} {fell_back}");
     }
 }
