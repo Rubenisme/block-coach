@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 
 from .board import COL_MASKS, Piece
-from .pieces import HARD_SHAPES
+from .pieces import FAMILIES, HARD_SHAPES
 
 U = np.uint64
 NOT_COL0 = U(~COL_MASKS[0] & ((1 << 64) - 1))
@@ -36,6 +36,7 @@ def _fit_spec(piece: Piece) -> tuple[list[int], int]:
 
 
 _HARD = [_fit_spec(p) for p in HARD_SHAPES]
+_WOOD_HARD = [_fit_spec(p) for p in FAMILIES["V5"]]
 _O3 = _fit_spec(Piece.from_ascii("###\n###\n###"))
 
 
@@ -52,7 +53,7 @@ def _pc(x: np.ndarray) -> np.ndarray:
     return np.bitwise_count(x).astype(np.int32)
 
 
-def features(boards: np.ndarray) -> dict[str, np.ndarray]:
+def features(boards: np.ndarray, *, new_wood_block=False) -> dict[str, np.ndarray]:
     b = np.asarray(boards, dtype=U)
     e = ~b
     nb_empty = (
@@ -61,9 +62,9 @@ def features(boards: np.ndarray) -> dict[str, np.ndarray]:
     isolated = e & ~nb_empty
     trans = _pc((b ^ (b >> U(1))) & NOT_COL7) + _pc((b ^ (b >> U(8))) & LOW56)
     hard = np.zeros(b.shape, dtype=np.int32)
-    for spec in _HARD:
+    for spec in (_WOOD_HARD if new_wood_block else _HARD):
         hard += fit_anchors(e, spec) != 0
-    o3 = np.minimum(_pc(fit_anchors(e, _O3)), O3_CAP)
+    o3 = np.zeros_like(hard) if new_wood_block else np.minimum(_pc(fit_anchors(e, _O3)), O3_CAP)
     return {
         "empty": 64 - _pc(b),
         "isolated": _pc(isolated),
@@ -73,13 +74,13 @@ def features(boards: np.ndarray) -> dict[str, np.ndarray]:
     }
 
 
-def evaluate(boards) -> np.ndarray:
-    f = features(np.atleast_1d(np.asarray(boards, dtype=U)))
+def evaluate(boards, *, new_wood_block=False) -> np.ndarray:
+    f = features(np.atleast_1d(np.asarray(boards, dtype=U)), new_wood_block=new_wood_block)
     total = np.zeros(next(iter(f.values())).shape, dtype=np.float64)
     for k, w in WEIGHTS.items():
         total += w * f[k]
     return total
 
 
-def evaluate_one(board: int) -> float:
-    return float(evaluate(np.array([board], dtype=U))[0])
+def evaluate_one(board: int, *, new_wood_block=False) -> float:
+    return float(evaluate(np.array([board], dtype=U), new_wood_block=new_wood_block)[0])

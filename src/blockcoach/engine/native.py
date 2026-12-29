@@ -10,7 +10,7 @@ import numpy as np
 from . import heuristic, search
 from .board import LINE_POINTS, POINTS_PER_CELL, Piece
 from .dealer import Dealer
-from .pieces import HARD_SHAPES
+from .pieces import FAMILIES, HARD_SHAPES
 
 LIBRARY = Path(__file__).with_name("_rollout.so")
 ABI = 1   # blockcoach_abi() in native/src/lib.rs
@@ -72,11 +72,11 @@ def _masks(pieces: list[Piece]) -> np.ndarray:
 def play_outs(boards: list[int], dealer: Dealer, seeds: list[int], horizon: int,
               threads: int) -> np.ndarray:
     """Simulate every board (rows) and seed (columns): (trays, points)."""
-    shapes, hard = _masks(dealer.shapes), _masks(HARD_SHAPES)
+    shapes, hard = _masks(dealer.shapes), _masks(FAMILIES["V5"] if dealer.new_wood_block else HARD_SHAPES)
     w = heuristic.WEIGHTS
     scoring = _Scoring(
         (C.c_int32 * 17)(*LINE_POINTS), POINTS_PER_CELL, search.POINTS_WEIGHT,
-        w["empty"], w["isolated"], w["transitions"], w["hard_fit"], w["o3_room"], heuristic.O3_CAP)
+        w["empty"], w["isolated"], w["transitions"], w["hard_fit"], 0.0 if dealer.new_wood_block else w["o3_room"], heuristic.O3_CAP)
     cfg = _Config(shapes.ctypes.data, len(shapes), hard.ctypes.data, len(hard),
                   Piece.from_ascii("###\n###\n###").mask, scoring)
     # Deal once per seed so every board sees the same sequence.

@@ -150,7 +150,8 @@ def _alias_identical_slots(res: TrayResult) -> None:
 
 
 def search_tray(board: int, slots: list[Piece | None], group_first: bool = True,
-                time_limit: float | None = None, keep_ends: int = 0) -> TrayResult:
+                time_limit: float | None = None, keep_ends: int = 0,
+                *, new_wood_block: bool = False) -> TrayResult:
     """Search all ways to place the pieces in ``slots`` (None = empty slot).
 
     group_first: also keep the best line for every distinct first move
@@ -162,7 +163,7 @@ def search_tray(board: int, slots: list[Piece | None], group_first: bool = True,
     n = sum(p is not None for p in slots)
     res = TrayResult(board=board, slots=list(slots), n_pieces=n, best=None)
     if n == 0:
-        res.best = Line([], board, 0, heuristic.evaluate_one(board), 0)
+        res.best = Line([], board, 0, heuristic.evaluate_one(board, new_wood_block=new_wood_block), 0)
         res.complete_possible = True
         return res
 
@@ -208,13 +209,13 @@ def search_tray(board: int, slots: list[Piece | None], group_first: bool = True,
 
     res.nodes = nodes
     if not leaves:
-        res.best = Line([], board, 0, heuristic.evaluate_one(board), 0)
+        res.best = Line([], board, 0, heuristic.evaluate_one(board, new_wood_block=new_wood_block), 0)
         res.seconds = time.perf_counter() - t0
         return res
 
     # score all leaves
     for lf in leaves:
-        lf["value"] = heuristic.evaluate(lf["boards"]) + POINTS_WEIGHT * lf["pts"]
+        lf["value"] = heuristic.evaluate(lf["boards"], new_wood_block=new_wood_block) + POINTS_WEIGHT * lf["pts"]
 
     def rank_key(lf, i):
         return (lf["placed"], lf["value"][i])

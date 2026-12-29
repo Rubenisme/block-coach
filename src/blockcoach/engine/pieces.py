@@ -50,6 +50,13 @@ FAMILIES: dict[str, list[Piece]] = {
     "V5": _family("#..\n#..\n###"),      # big 3x3 corner
 }
 
+# NewWoodBlock recordings contain only one handedness of L and zigzag.
+WOOD_FAMILIES = [
+    FAMILIES["dot"], FAMILIES["I2"], FAMILIES["I3"], FAMILIES["I4"],
+    FAMILIES["O2"], FAMILIES["V3"], _family("#.\n#.\n##"),
+    FAMILIES["T4"], _family("##.\n.##"), FAMILIES["V5"],
+]
+
 CATALOGUE: list[Piece] = []
 FAMILY_OF: dict[Piece, str] = {}
 for _name, _shapes in FAMILIES.items():

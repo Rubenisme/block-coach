@@ -75,10 +75,22 @@ The sample game is `data/raw/block-solver.bcpack` (2.7 MB): the still crops the 
 | Review | `review/attribute.py` | *Proven missed sequence*: before the move the whole tray could be placed; after it, no order works. *Estimated strategic improvement*: checked move by move. A move is blamed only if even its best follow-up ends worse: the 8 strongest tray endings before and after the move are simulated to pick the best line on each side, and the two are then compared on fresh futures. The line after the move must survive clearly shorter. Moves the footage can't put in one clear order are never blamed; the review adds a note instead. |
 | Web | `web/app.py`, `web/static/` | FastAPI, SQLite and a single background worker. Plain HTML/JS, phone first. |
 
+## NewWoodBlock rules
+
+`Dealer(new_wood_block=True)`, passed to `advise`, selects a model of that game.
+The web app and `Dealer()` keep the generic rules.
+
+The model samples three distinct families uniformly from ten, then picks one of
+each family's observed orientations uniformly (26 shapes in total). These are
+estimates based on 1,127 recorded trays. Both visible search and Rust rollouts
+still reward room for large corners, but no longer reserve space for 3×3
+squares, five-cell lines or 2×3 rectangles. The setting does not filter detected
+pieces or change points awarded for moves.
+
 ## Known limits and open checks
 
 - **Survival figures are for a simple strategy.** Simulated games are played by the heuristic alone (best-looking board each tray). The live coach also ranks its top moves with simulation, and how its survival compares has not been measured (that needs a benchmark). Simulating the coach inside every simulation would be far too slow.
-- **Simulator, not the real game.** The real game's piece odds are unknown. The dealer draws independently from a guessed catalogue (`engine/pieces.py`), so survival percentages are estimates. `Dealer.fit` can re-weight it from observed pieces once more recordings exist.
+- **Simulator, not the real game.** The real game's piece odds are unknown. The generic dealer draws independently from a guessed catalogue (`engine/pieces.py`), so survival percentages are estimates. `Dealer.fit` can re-weight it from observed pieces once more recordings exist.
 - **Scoring** is +1 per cell, 20 for one line and 50 for two lines in one move, measured from the on-screen score. Three or more lines at once haven't been seen yet (assumed +10 per extra line). Points are only a tie-breaker; survival is what the coach optimizes.
 - **Score check:** the score display is read from every frame (`vision/score.py`, digit templates in `vision/digits.npz`). After a placement the counter waits up to a second, then counts the cells one by one, then the line points. Wherever it is at rest, the moves must add up to it; a move where they don't is marked uncertain and never blamed.
 - **Video corrections:** screenshots can be corrected in the UI, recordings cannot yet. Unresolved steps are listed, but the observations can't be edited. When the end of a recording can't be read, the last readable position is shown with its time in the screenshot editor, and advice is only given after you confirm it.

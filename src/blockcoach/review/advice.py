@@ -22,7 +22,8 @@ def advise(board: int, tray: list[Piece | None], dealer: Dealer | None = None,
     if not pieces:
         out.update(status="empty_tray", message="The tray is empty: wait for the next pieces.")
         return out
-    res = search_tray(board, tray)
+    dealer = dealer or Dealer()
+    res = search_tray(board, tray, new_wood_block=dealer.new_wood_block)
     out["complete_possible"] = res.complete_possible
     out["search"] = {"nodes": res.nodes, "seconds": round(res.seconds, 3), "exhaustive": res.exhaustive}
 

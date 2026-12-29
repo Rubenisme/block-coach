@@ -20,7 +20,7 @@ def _check_one_tray(boards, dealer, seeds, threads):
     for i, board in enumerate(boards):
         for j, seed in enumerate(seeds):
             tray = dealer.deal(np.random.default_rng(seed))
-            result = search_tray(board, tray, group_first=False)
+            result = search_tray(board, tray, group_first=False, new_wood_block=dealer.new_wood_block)
             assert tuple(games[i, j]) == (int(result.complete_possible), result.best.points)
 
 
@@ -79,3 +79,28 @@ def test_oversized_piece_rejected_before_bit_packing(piece):
 def test_missing_library_reports_build_command(tmp_path):
     with pytest.raises(ImportError, match="native/build.sh"):
         native._load(tmp_path / "missing.so")
+
+
+def test_new_wood_block(tmp_path):
+    from blockcoach.engine import heuristic
+    from blockcoach.engine.pieces import FAMILY_OF, CATALOGUE
+
+    dealer = Dealer(new_wood_block=True)
+    path = tmp_path / "dealer.json"
+    dealer.save(path)
+    dealer = Dealer.load(path)
+    assert len(set(dealer.shapes)) == 26
+    assert Piece.from_ascii("##.\n.##") in dealer.shapes
+    assert Piece.from_ascii(".##\n##.") not in dealer.shapes
+    rng = np.random.default_rng(42)
+    seen = set()
+    for _ in range(500):
+        tray = dealer.deal(rng)
+        assert len({FAMILY_OF[p] for p in tray}) == 3
+        seen.update(tray)
+    assert seen == set(dealer.shapes)
+    assert {FAMILY_OF[p] for p in seen} == {"dot", "I2", "I3", "I4", "V3", "V5", "O2", "T4", "L4", "S4"}
+    assert heuristic.evaluate_one(0, new_wood_block=True) == 64 + 4 * heuristic.WEIGHTS["hard_fit"]
+    assert Dealer().shapes == CATALOGUE
+    assert heuristic.evaluate_one(0) > heuristic.evaluate_one(0, new_wood_block=True)
+    _check_one_tray(_boards(16, 20, 44, 4), dealer, list(range(5)), threads=2)
