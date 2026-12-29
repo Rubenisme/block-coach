@@ -182,11 +182,11 @@ def _count_playouts(monkeypatch, dies=lambda board, seed: False):
     from blockcoach.engine import rollout
     asked = []
 
-    def play_out(board, dealer, seed, horizon):
-        asked.append((board, seed))
-        return (horizon - 1 if dies(board, seed) else horizon), seed
+    def simulate(boards, dealer, seeds, horizon, workers):
+        asked.extend((b, s) for b in boards for s in seeds)
+        return np.array([[(horizon - int(dies(b, s)), s) for s in seeds] for b in boards])
 
-    monkeypatch.setattr(rollout, "play_out", play_out)
+    monkeypatch.setattr(rollout, "simulate", simulate)
     return asked
 
 
@@ -214,3 +214,13 @@ def test_quick_estimates_match_full_ones_on_a_crowded_board():
     assert full[0].survive < 1
     assert estimate_boards([crowded, 0], samples=12, quick=4) == full
     assert estimate_boards([crowded, 0], samples=12, workers=1) == full
+
+
+def test_advice_labels_only_early_estimates(monkeypatch):
+    from blockcoach.review.advice import advise
+    _count_playouts(monkeypatch)
+    quick = advise(0, [P("#")])
+    assert quick["stopped_early"] and quick["estimate"]["samples"] == 8
+    assert "Preliminary" in quick["estimate_note"]
+    full = advise(0, [P("#")], samples=8)
+    assert not full["stopped_early"] and "Preliminary" not in full["estimate_note"]

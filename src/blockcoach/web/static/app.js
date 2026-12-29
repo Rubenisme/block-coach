@@ -144,7 +144,7 @@ function renderAdvice(adv, title = "Best move") {
         el("h3", {}, "How likely you survive"),
         el("p", {},
           el("span", { class: "stat" }, `Complete this tray: yes`),
-          el("span", { class: "stat" }, `Next ${adv.horizon} trays (simple strategy): ${pct(e.survive)} (${pct(e.low)}–${pct(e.high)})`),
+          el("span", { class: "stat" }, `Next ${adv.horizon} trays (simple strategy): ${pct(e.survive)} of ${e.samples} simulations`),
           el("span", { class: "stat" }, `avg ${e.mean_trays.toFixed(1)} of ${adv.horizon} trays`),
         ),
         el("p", { class: "muted small" }, adv.estimate_note),

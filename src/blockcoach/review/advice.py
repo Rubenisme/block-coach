@@ -60,9 +60,13 @@ def advise(board: int, tray: list[Piece | None], dealer: Dealer | None = None,
         message="Place the pieces in this order.",
         recommended=best_line.to_json(),
         estimate=best_est.to_json(),
+        stopped_early=best_est.samples < samples,
         alternatives=[{"line": ln.to_json(), "estimate": e.to_json()} for ln, e in ranked[1:]],
         policy="heuristic",
-        estimate_note=(f"Simulator estimate: after this tray, {best_est.samples} games with random "
+        estimate_note=(("Preliminary estimate. Every candidate survived the first "
+                        f"{best_est.samples} simulations, so sampling stopped early. "
+                        if best_est.samples < samples else "")
+                       + f"Simulator estimate: after this tray, {best_est.samples} games with random "
                        f"future pieces are played by a simple fixed strategy (each tray, the "
                        f"placement that leaves the best-looking board, with no look-ahead "
                        f"simulation). This is the share that survives the next {horizon} trays. "

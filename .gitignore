@@ -6,3 +6,5 @@ var/
 *.egg-info/
 data/raw/*.mp4
 data/raw/*.mov
+native/target/
+src/blockcoach/engine/_rollout.so*

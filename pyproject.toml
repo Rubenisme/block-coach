@@ -23,7 +23,7 @@ where = ["src"]
 include = ["blockcoach*"]
 
 [tool.setuptools.package-data]
-blockcoach = ["web/static/*", "vision/*.npz"]
+blockcoach = ["web/static/*", "vision/*.npz", "engine/_rollout.so"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -25,8 +25,10 @@ class Dealer:
         self.p = w / w.sum()
 
     def deal(self, rng: np.random.Generator, n: int = 3) -> list[Piece]:
-        idx = rng.choice(len(self.shapes), size=n, p=self.p)
-        return [self.shapes[i] for i in idx]
+        return [self.shapes[i] for i in self.deal_indices(rng, n)]
+
+    def deal_indices(self, rng: np.random.Generator, n: int = 3) -> np.ndarray:
+        return rng.choice(len(self.shapes), size=n, p=self.p)
 
     @staticmethod
     def fit(observed: list[Piece], prior: float = 1.0) -> "Dealer":

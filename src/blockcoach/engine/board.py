@@ -1,7 +1,8 @@
 """Rules of the 8x8 block-placement game.
 
-This module is the single implementation of the rules. Everything else
-(reconstruction, search, rollouts, UI replays) goes through it.
+This module is the reference for the rules. Everything else (reconstruction,
+search, rollouts, UI replays) goes through it, except the Rust
+simulation (native/), which repeats them and is tested against this.
 
 Conventions
 -----------
