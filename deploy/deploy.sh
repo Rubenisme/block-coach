@@ -13,7 +13,7 @@ REV=$(git rev-parse --short HEAD)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 echo "$REV" > "$TMP/VERSION"
-git archive --format=tar -o "$TMP/release.tar" HEAD src deploy pyproject.toml README.md
+git archive --format=tar -o "$TMP/release.tar" HEAD src deploy pyproject.toml setup.py README.md LICENSE NOTICE
 tar -r -f "$TMP/release.tar" -C "$TMP" VERSION
 if [ "$(ssh "$HOST" uname -sm)" != "$(uname -sm)" ]; then
   echo "Build on the same OS and architecture as the server." >&2

@@ -8,11 +8,10 @@ A (locally runnable) website for an 8×8 block-placement puzzle block (https://a
 ## Setup
 
 Use Linux with Python 3.11+ and a current stable [Rust toolchain](https://rustup.rs).
-Build the required simulation library before installing. After changing Rust
+Installation builds the required simulation library. After changing Rust
 sources, run `native/build.sh` again and restart any running app processes.
 
 ```bash
-native/build.sh
 python3 -m venv .venv
 .venv/bin/pip install -e '.[dev]'
 ```
